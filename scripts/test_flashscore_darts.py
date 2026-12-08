@@ -41,7 +41,7 @@ def team_name(value):
 
 def main():
     print("TEST: Arthur Allston v Mitchell Lawrie (MODUS Super Series)")
-    print("Requesting all darts matches for 2026-12-08.")
+    print("Step 1: requesting today's darts fixtures.")
     data = get("matches", {"sport": "darts", "date": "2026-12-08"})
     items = records(data)
     print(f"Returned match records: {len(items)}")
@@ -57,32 +57,34 @@ def main():
 
     if not found:
         print("RESULT: Allston-Lawrie was not found in today's darts feed.")
-        print("Sample response keys:", list(data.keys()) if isinstance(data, dict) else type(data).__name__)
         print(json.dumps(data, ensure_ascii=False)[:5000])
         sys.exit(2)
 
-    home = found.get("home_team") or found.get("home") or {}
-    away = found.get("away_team") or found.get("away") or {}
-    tournament = found.get("tournament") or {}
-    result = {
-        "tournament": team_name(tournament) if isinstance(tournament, dict) else tournament,
-        "home": team_name(home),
-        "away": team_name(away),
-        "start_time": found.get("start_time"),
+    match_id = found.get("id") or found.get("match_id")
+    print("Fixture record:")
+    print(json.dumps({
+        "home": team_name(found.get("home_team") or found.get("home") or {}),
+        "away": team_name(found.get("away_team") or found.get("away") or {}),
         "status": found.get("status"),
-        "stage": found.get("stage"),
         "home_score": found.get("home_score"),
         "away_score": found.get("away_score"),
         "parts": found.get("parts"),
         "winner": found.get("winner"),
-        "match_id": found.get("id") or found.get("match_id"),
+        "match_id": match_id,
         "credits_used": data.get("credits_used") if isinstance(data, dict) else None,
-    }
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    if result["status"] in ("live", "finished"):
-        print("RESULT: Live/finished status and score data are being returned.")
-    else:
-        print("RESULT: Fixture is visible, but live scoring is not yet verified. Run this test again once the match is underway.")
+    }, ensure_ascii=False, indent=2))
+
+    if not match_id:
+        print("ERROR: The fixture did not contain a match ID; cannot request match details.")
+        sys.exit(3)
+
+    print("Step 2: requesting the individual match detail and live score.")
+    detail = get("match", {"match_id": match_id})
+    print("MATCH DETAIL RESPONSE:")
+    print(json.dumps(detail, ensure_ascii=False, indent=2)[:10000])
+
+    print("RESULT: Both the fixture feed and individual match detail request completed.")
+    print("Check the response above for status, home_score, away_score, parts and winner.")
 
 if __name__ == "__main__":
     main()
