@@ -7,7 +7,6 @@ from urllib.error import HTTPError, URLError
 
 BASE = "https://api.api.sh/flashscore/v1"
 KEY = os.environ.get("APISH_KEY")
-PDC_MATCH_ID = "hWF1pNGt"  # Luke Littler v Christian Kist, 11 Dec 2026
 
 if not KEY:
     print("ERROR: GitHub Actions secret APISH_KEY is missing.")
@@ -27,42 +26,63 @@ def get(endpoint, params):
         print(f"Connection error on /{endpoint}: {exc}")
         raise
 
+def records(data):
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ("matches", "data", "results", "events"):
+            value = data.get(key)
+            if isinstance(value, list):
+                return value
+    return []
+
+def team_name(value):
+    return value.get("name", "") if isinstance(value, dict) else str(value or "")
+
 def main():
-    print("TEST: PDC match score/detail endpoint")
-    print(f"Requesting match_id={PDC_MATCH_ID} (Luke Littler v Christian Kist).")
-    data = get("match", {"match_id": PDC_MATCH_ID})
+    print("TEST: Arthur Allston v Mitchell Lawrie (MODUS Super Series)")
+    print("Requesting all darts matches for 2026-12-08.")
+    data = get("matches", {"sport": "darts", "date": "2026-12-08"})
+    items = records(data)
+    print(f"Returned match records: {len(items)}")
 
-    home = data.get("home_team") or {}
-    away = data.get("away_team") or {}
-    tournament = data.get("tournament") or {}
+    found = None
+    for match in items:
+        home = match.get("home_team") or match.get("home") or {}
+        away = match.get("away_team") or match.get("away") or {}
+        home_name, away_name = team_name(home), team_name(away)
+        if ("allston" in home_name.lower() and "lawrie" in away_name.lower()) or ("lawrie" in home_name.lower() and "allston" in away_name.lower()):
+            found = match
+            break
 
-    result = {
-        "tournament": tournament.get("name"),
-        "home": home.get("name"),
-        "away": away.get("name"),
-        "start_time_utc": data.get("start_time"),
-        "status": data.get("status"),
-        "stage": data.get("stage"),
-        "home_score": data.get("home_score"),
-        "away_score": data.get("away_score"),
-        "score_by_period": data.get("parts"),
-        "winner": data.get("winner"),
-        "match_id": data.get("id"),
-        "credits_used": data.get("credits_used"),
-    }
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-
-    required = ["status", "home_score", "away_score", "parts"]
-    missing = [field for field in required if field not in data]
-    if missing:
-        print(f"RESULT: Match endpoint did not return expected score fields: {missing}")
+    if not found:
+        print("RESULT: Allston-Lawrie was not found in today's darts feed.")
+        print("Sample response keys:", list(data.keys()) if isinstance(data, dict) else type(data).__name__)
+        print(json.dumps(data, ensure_ascii=False)[:5000])
         sys.exit(2)
 
-    print("\nRESULT: Match detail endpoint returns the fields needed to track match status and scores.")
-    if data.get("status") == "scheduled":
-        print("NOTE: The match has not started yet; scores/winner are correctly empty. A live/final score update cannot be verified until play begins.")
-    elif data.get("status") in ("live", "finished"):
-        print("RESULT: A live or finished match score is present for inspection.")
+    home = found.get("home_team") or found.get("home") or {}
+    away = found.get("away_team") or found.get("away") or {}
+    tournament = found.get("tournament") or {}
+    result = {
+        "tournament": team_name(tournament) if isinstance(tournament, dict) else tournament,
+        "home": team_name(home),
+        "away": team_name(away),
+        "start_time": found.get("start_time"),
+        "status": found.get("status"),
+        "stage": found.get("stage"),
+        "home_score": found.get("home_score"),
+        "away_score": found.get("away_score"),
+        "parts": found.get("parts"),
+        "winner": found.get("winner"),
+        "match_id": found.get("id") or found.get("match_id"),
+        "credits_used": data.get("credits_used") if isinstance(data, dict) else None,
+    }
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if result["status"] in ("live", "finished"):
+        print("RESULT: Live/finished status and score data are being returned.")
+    else:
+        print("RESULT: Fixture is visible, but live scoring is not yet verified. Run this test again once the match is underway.")
 
 if __name__ == "__main__":
     main()
