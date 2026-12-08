@@ -7,7 +7,7 @@ from urllib.error import HTTPError, URLError
 
 BASE = "https://api.api.sh/flashscore/v1"
 KEY = os.environ.get("APISH_KEY")
-PDC_TEMPLATE_ID = "KGO4pUqO"
+PDC_MATCH_ID = "hWF1pNGt"  # Luke Littler v Christian Kist, 11 Dec 2026
 
 if not KEY:
     print("ERROR: GitHub Actions secret APISH_KEY is missing.")
@@ -28,47 +28,41 @@ def get(endpoint, params):
         raise
 
 def main():
-    print("TEST: PDC World Championship fixtures")
-    print(f"Using Flashscore tournament/template ID: {PDC_TEMPLATE_ID}")
-    print("Requesting darts matches for day=3 (three days ahead), status=scheduled.")
+    print("TEST: PDC match score/detail endpoint")
+    print(f"Requesting match_id={PDC_MATCH_ID} (Luke Littler v Christian Kist).")
+    data = get("match", {"match_id": PDC_MATCH_ID})
 
-    data = get("matches", {
-        "sport": "darts",
-        "tournament_id": PDC_TEMPLATE_ID,
-        "day": 3,
-        "status": "scheduled",
-    })
+    home = data.get("home_team") or {}
+    away = data.get("away_team") or {}
+    tournament = data.get("tournament") or {}
 
-    matches = data.get("matches", [])
-    print(f"API returned {len(matches)} scheduled match(es).")
+    result = {
+        "tournament": tournament.get("name"),
+        "home": home.get("name"),
+        "away": away.get("name"),
+        "start_time_utc": data.get("start_time"),
+        "status": data.get("status"),
+        "stage": data.get("stage"),
+        "home_score": data.get("home_score"),
+        "away_score": data.get("away_score"),
+        "score_by_period": data.get("parts"),
+        "winner": data.get("winner"),
+        "match_id": data.get("id"),
+        "credits_used": data.get("credits_used"),
+    }
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
-    for match in matches:
-        tournament = match.get("tournament") or {}
-        home = match.get("home_team") or {}
-        away = match.get("away_team") or {}
-        print(json.dumps({
-            "tournament": tournament.get("name"),
-            "home": home.get("name"),
-            "away": away.get("name"),
-            "start_time_utc": match.get("start_time"),
-            "status": match.get("status"),
-            "round": match.get("round"),
-            "match_id": match.get("id"),
-            "url": match.get("url"),
-        }, ensure_ascii=False))
+    required = ["status", "home_score", "away_score", "parts"]
+    missing = [field for field in required if field not in data]
+    if missing:
+        print(f"RESULT: Match endpoint did not return expected score fields: {missing}")
+        sys.exit(2)
 
-    print("\nCREDIT USAGE")
-    print(json.dumps({
-        "matches_credits": data.get("credits_used"),
-        "count": len(matches),
-        "requested_day_offset": data.get("day"),
-        "applied_filters": data.get("applied_filters"),
-    }, ensure_ascii=False))
-
-    if matches:
-        print("\nRESULT: PDC fixture data is coming through. Check names and times above.")
-    else:
-        print("\nRESULT: No scheduled matches returned for this date/filter. This does not yet prove the tournament is unsupported; the season/stage ID may be needed or the fixtures may not be published in this date window.")
+    print("\nRESULT: Match detail endpoint returns the fields needed to track match status and scores.")
+    if data.get("status") == "scheduled":
+        print("NOTE: The match has not started yet; scores/winner are correctly empty. A live/final score update cannot be verified until play begins.")
+    elif data.get("status") in ("live", "finished"):
+        print("RESULT: A live or finished match score is present for inspection.")
 
 if __name__ == "__main__":
     main()
